@@ -67,20 +67,21 @@ func NewPairer(sources []config.SourceConfig, compositions []config.CompositionC
 
 // ComputePairs takes all source devices on a node and returns valid composite devices.
 func (p *Pairer) ComputePairs(devicesBySource map[string][]SourceDevice) []CompositeDevice {
+	nodePresence := ComputeNodePresence(devicesBySource)
 	var result []CompositeDevice
 	for _, comp := range p.compositions {
-		pairs := p.computeForComposition(comp, devicesBySource)
+		pairs := p.computeForComposition(comp, devicesBySource, nodePresence)
 		result = append(result, pairs...)
 	}
 	return result
 }
 
-func (p *Pairer) computeForComposition(comp config.CompositionConfig, devicesBySource map[string][]SourceDevice) []CompositeDevice {
+func (p *Pairer) computeForComposition(comp config.CompositionConfig, devicesBySource map[string][]SourceDevice, nodePresence map[string]interface{}) []CompositeDevice {
 	filtered := make(map[string][]SourceDevice)
 	for _, member := range comp.Members {
 		devices := devicesBySource[member.Source]
 		if f, ok := comp.Filters[member.Source]; ok {
-			devices = p.applyFilter(devices, f)
+			devices = p.applyFilter(devices, f, nodePresence)
 		}
 		filtered[member.Source] = devices
 	}
@@ -435,13 +436,19 @@ func sanitizeName(s string) string {
 	return strings.ToLower(s)
 }
 
-func (p *Pairer) applyFilter(devices []SourceDevice, f config.FilterConfig) []SourceDevice {
+func (p *Pairer) applyFilter(devices []SourceDevice, f config.FilterConfig, nodePresence map[string]interface{}) []SourceDevice {
 	if f.CEL == "" || p.celFilter == nil {
 		return devices
 	}
 	var filtered []SourceDevice
 	for _, dev := range devices {
-		if p.celFilter.Match(f.CEL, dev.Attributes) {
+		// Prefer node-aware match when expression uses node; fallback to device-only.
+		passed := false
+		if p.celFilter != nil {
+			// Try node-aware first; if expression doesn't reference node it still works.
+			passed = p.celFilter.MatchWithNode(f.CEL, dev.Attributes, nodePresence)
+		}
+		if passed {
 			filtered = append(filtered, dev)
 		}
 	}
