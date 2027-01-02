@@ -64,6 +64,8 @@ func (f *CELFilter) MatchWithNode(expression string, attrs map[string]resourceap
 }
 
 // ComputeNodePresence derives node-level presence from all source devices on the node.
+// Only RDMA devices are considered for presence (ovn-k8s-mp0 has ipv4 but rdma==false
+// and must not poison hasIpv4). Similarly hasState/hasIsSriovVf only consider RDMA.
 // Fire has 10.0.0.4/16 real NICs with ipv4; Janus VFs have no ipv4/state.
 func ComputeNodePresence(devicesBySource map[string][]SourceDevice) map[string]interface{} {
 	hasIpv4 := false
@@ -71,10 +73,14 @@ func ComputeNodePresence(devicesBySource map[string][]SourceDevice) map[string]i
 	hasState := false
 	for _, devs := range devicesBySource {
 		for _, d := range devs {
+			// Only RDMA devices contribute to node presence
+			if rdma, ok := d.Attributes["dra.net/rdma"]; !ok || rdma.BoolValue == nil || !*rdma.BoolValue {
+				continue
+			}
 			if v, ok := d.Attributes["dra.net/ipv4"]; ok && v.StringValue != nil && *v.StringValue != "" {
 				hasIpv4 = true
 			}
-			if _, ok := d.Attributes["dra.net/isSriovVf"]; ok {
+			if v, ok := d.Attributes["dra.net/isSriovVf"]; ok && v.BoolValue != nil && *v.BoolValue {
 				hasIsSriovVf = true
 			}
 			if _, ok := d.Attributes["dra.net/state"]; ok {
