@@ -103,22 +103,6 @@ func (s *Synthesizer) recompute() {
 	if err := s.publisher.Publish(s.cfg.Driver.Name, s.nodeName, compositeDevices); err != nil {
 		klog.ErrorS(err, "synthesizer: publish failed")
 	}
-	// Cluster-agnostic alias: Fire uses composite.dra.example.io while upstream
-	// DeviceClass expects composite.dra.io (or vice versa). Publish alias slices
-	// under the alternate driver name so either DeviceClass finds devices.
-	alias := ""
-	if s.cfg.Driver.Name == "composite.dra.example.io" {
-		alias = "composite.dra.io"
-	} else if s.cfg.Driver.Name == "composite.dra.io" {
-		alias = "composite.dra.example.io"
-	}
-	if alias != "" {
-		if err := s.publisher.Publish(alias, s.nodeName, compositeDevices); err != nil {
-			klog.ErrorS(err, "synthesizer: alias publish failed", "alias", alias)
-		} else {
-			klog.InfoS("synthesizer: alias publish", "alias", alias, "count", len(compositeDevices))
-		}
-	}
 
 	elapsed := time.Since(start).Seconds()
 	for comp := range countByComposition {
